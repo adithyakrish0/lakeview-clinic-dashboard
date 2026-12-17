@@ -105,6 +105,40 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Faster taps on touch screens: no 300ms delay and no double-tap zoom. */
+  a,
+  button,
+  [role="button"],
+  select,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"] {
+    touch-action: manipulation;
+  }
+
+  /* Clear keyboard focus for links and custom controls. */
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* A pressed state for every control that does not define its own. */
+  @media (prefers-reduced-motion: no-preference) {
+    button:not(:disabled):active,
+    a:active,
+    [role="button"]:active {
+      transform: scale(0.97);
+    }
+  }
+
+  a:active,
+  [role="button"]:active {
+    opacity: 0.85;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";

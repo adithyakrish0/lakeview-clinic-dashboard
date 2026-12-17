@@ -4,10 +4,11 @@ import Link from "next/link";
 import { FileSpreadsheet, Loader2, Sparkles, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ErrorNotice } from "@/components/ui/error-notice";
 import { useLeads } from "@/components/providers/leads-provider";
 
 export function EmptyWorkspace() {
-  const { loadDemoData, busy } = useLeads();
+  const { loadDemoData, busy, actionError, dismissActionError } = useLeads();
 
   return (
     <Card className="flex flex-col items-center justify-center px-6 py-16 text-center">
@@ -19,14 +20,24 @@ export function EmptyWorkspace() {
         Load a realistic demo dataset to explore the dashboard instantly, or import your own
         spreadsheet — duplicates, messy dates and inconsistent categories get cleaned on the way in.
       </p>
+      {actionError ? (
+        <ErrorNotice
+          className="mt-5 w-full max-w-md text-left"
+          title="Couldn't load demo data."
+          message={actionError}
+          onRetry={() => void loadDemoData()}
+          busy={busy}
+          onDismiss={dismissActionError}
+        />
+      ) : null}
       <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-        <Button onClick={() => void loadDemoData()} disabled={busy}>
+        <Button onClick={() => void loadDemoData()} disabled={busy} aria-busy={busy}>
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Sparkles className="h-4 w-4" />
           )}
-          Load demo data
+          {busy ? "Working…" : "Load demo data"}
         </Button>
         <Button variant="outline" asChild>
           <Link href="/import">

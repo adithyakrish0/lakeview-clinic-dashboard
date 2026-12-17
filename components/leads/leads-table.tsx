@@ -94,7 +94,7 @@ function SortButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1 uppercase tracking-wide transition-colors hover:text-foreground",
+        "inline-flex min-h-11 select-none items-center gap-1 px-1 uppercase tracking-wide transition-colors hover:text-foreground active:scale-[0.97]",
         active && "text-foreground",
         className,
       )}
@@ -186,14 +186,14 @@ export function LeadsTable() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search name, email, source…"
-              className="h-8 pl-8 pr-8 text-[13px]"
+              className="h-11 pl-8 pr-11 text-[13px]"
               aria-label="Search leads"
             />
             {search ? (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 select-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground active:scale-95"
                 aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
@@ -208,7 +208,7 @@ export function LeadsTable() {
                 setStatusFilter(value === "all" ? "all" : (value as LeadStatus))
               }
             >
-              <SelectTrigger className="h-8 text-[13px]" aria-label="Filter by status">
+              <SelectTrigger className="text-[13px]" aria-label="Filter by status">
                 <SelectValue placeholder="All statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -223,7 +223,7 @@ export function LeadsTable() {
           </div>
 
           {hasFilters ? (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="h-8 px-2">
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="px-2">
               <X className="h-3.5 w-3.5" />
               Clear
             </Button>
@@ -236,7 +236,7 @@ export function LeadsTable() {
               ? `${formatNumber(sorted.length)} of ${formatNumber(leads.length)} leads`
               : `${formatNumber(leads.length)} leads`}
           </span>
-          <Button variant="outline" size="sm" onClick={exportCsv} className="h-8">
+          <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download className="h-3.5 w-3.5" />
             Export CSV
           </Button>
@@ -361,7 +361,7 @@ export function LeadsTable() {
           <span className="text-border">|</span>
           <span>Rows per page</span>
           <Select value={String(pageSize)} onValueChange={(value) => setPageSize(Number(value))}>
-            <SelectTrigger className="h-7 w-[68px] text-[12px]" aria-label="Rows per page">
+            <SelectTrigger className="w-[76px] text-[12px]" aria-label="Rows per page">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

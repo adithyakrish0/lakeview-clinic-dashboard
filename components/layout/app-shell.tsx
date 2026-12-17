@@ -7,6 +7,7 @@ import { Menu, Plus } from "lucide-react";
 import { NAV_ITEMS } from "@/components/layout/nav-items";
 import { SidebarContent } from "@/components/layout/sidebar-content";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { WorkspaceError } from "@/components/layout/workspace-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <WorkspaceError />
           {children}
         </main>
       </div>

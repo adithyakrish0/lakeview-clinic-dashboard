@@ -1,10 +1,22 @@
 import { buildUserPrompt, SYSTEM_PROMPT } from "@/lib/ai/prompt";
-import type { AggregateSummaryInput } from "@/lib/validation";
+import {
+  summaryBulletsSchema,
+  type AggregateSummaryInput,
+  type SummaryBullets,
+} from "@/lib/validation";
 
 export class AiNotConfiguredError extends Error {
   constructor() {
     super("GEMINI_API_KEY is not set.");
     this.name = "AiNotConfiguredError";
+  }
+}
+
+/** The model answered, but not with exactly three valid bullets (after one retry). */
+export class SummaryFormatError extends Error {
+  constructor(reason: string) {
+    super(`Summary failed validation after one retry: ${reason}`);
+    this.name = "SummaryFormatError";
   }
 }
 
@@ -19,98 +31,110 @@ interface GeminiCandidate {
   finishReason?: string;
 }
 
-interface GeminiStreamChunk {
+interface GeminiResponse {
   candidates?: GeminiCandidate[];
   promptFeedback?: { blockReason?: string };
 }
+
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    bullets: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          label: { type: "STRING" },
+          body: { type: "STRING" },
+        },
+        required: ["label", "body"],
+      },
+    },
+  },
+  required: ["bullets"],
+} as const;
 
 function modelName(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
 }
 
 /**
- * Streams a plain-text executive summary. The caller receives decoded text
- * chunks (not SSE) so the client can append directly to the UI.
+ * Generates an executive summary as structured JSON and checks it: the reply
+ * must be exactly three non-empty bullets. If it is not, the model gets one
+ * more try with the reason for the rejection. Returns the validated bullets.
  */
-export async function streamExecutiveSummary(
+export async function generateExecutiveSummary(
   summary: AggregateSummaryInput,
-): Promise<ReadableStream<Uint8Array>> {
+): Promise<SummaryBullets> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new AiNotConfiguredError();
 
   const model = modelName();
   const supportsThinkingConfig = model.includes("2.5");
+  let feedback = "";
+  let lastReason = "no response";
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model,
-    )}:streamGenerateContent?alt=sse`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: buildUserPrompt(summary) }] }],
-        generationConfig: {
-          temperature: 0.45,
-          topP: 0.9,
-          maxOutputTokens: 700,
-          ...(supportsThinkingConfig ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model,
+      )}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
         },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    },
-  );
-
-  if (!response.ok || !response.body) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(
-      `Gemini request failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: buildUserPrompt(summary) + feedback }] }],
+          generationConfig: {
+            temperature: 0.45,
+            topP: 0.9,
+            maxOutputTokens: 900,
+            responseMimeType: "application/json",
+            responseSchema: RESPONSE_SCHEMA,
+            ...(supportsThinkingConfig ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          },
+        }),
+        signal: AbortSignal.timeout(45_000),
+      },
     );
-  }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let buffer = "";
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(
+        `Gemini request failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      );
+    }
 
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) {
-        controller.close();
-        return;
-      }
+    const payload = (await response.json()) as GeminiResponse;
+    if (payload.promptFeedback?.blockReason) {
+      lastReason = `the request was blocked (${payload.promptFeedback.blockReason})`;
+    } else {
+      const text = (payload.candidates?.[0]?.content?.parts ?? [])
+        .map((part) => part.text ?? "")
+        .join("")
+        .trim();
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      let output = "";
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
-
+      if (!text) {
+        lastReason = "the response was empty";
+      } else {
         try {
-          const parsed = JSON.parse(payload) as GeminiStreamChunk;
-          const parts = parsed.candidates?.[0]?.content?.parts ?? [];
-          for (const part of parts) {
-            if (part.text) output += part.text;
-          }
+          const result = summaryBulletsSchema.safeParse(JSON.parse(text) as unknown);
+          if (result.success) return result.data;
+          const count = Array.isArray((JSON.parse(text) as { bullets?: unknown }).bullets)
+            ? ` It had ${((JSON.parse(text) as { bullets: unknown[] }).bullets ?? []).length} bullets.`
+            : "";
+          lastReason = `${result.error.issues[0]?.message ?? "the JSON did not match the expected shape"}.${count}`;
         } catch {
-          // A partial JSON frame can arrive mid-chunk; the next read completes it.
+          lastReason = "the response was not valid JSON";
         }
       }
+    }
 
-      if (output) controller.enqueue(encoder.encode(output));
-    },
-    async cancel() {
-      await reader.cancel().catch(() => undefined);
-    },
-  });
+    feedback = `\n\nYour previous response was rejected: ${lastReason} Reply with only the JSON object {"bullets": [...]} that has exactly three bullets, each with a short "label" and a "body".`;
+  }
+
+  throw new SummaryFormatError(lastReason);
 }

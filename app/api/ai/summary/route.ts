@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { AiNotConfiguredError, streamExecutiveSummary } from "@/lib/ai/gemini";
+import {
+  AiNotConfiguredError,
+  SummaryFormatError,
+  generateExecutiveSummary,
+} from "@/lib/ai/gemini";
 import { checkRateLimit } from "@/lib/ai/rate-limit";
 import { summaryRequestSchema } from "@/lib/validation";
 
@@ -51,16 +55,24 @@ export async function POST(request: Request) {
   }
 
   try {
-    const stream = await streamExecutiveSummary(parsed.data.summary);
-    return new Response(stream, {
+    const result = await generateExecutiveSummary(parsed.data.summary);
+    return NextResponse.json(result, {
       headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store, no-transform",
-        "X-Accel-Buffering": "no",
+        "Cache-Control": "no-store",
         "X-RateLimit-Remaining": String(limit.remaining),
       },
     });
   } catch (error) {
+    if (error instanceof SummaryFormatError) {
+      console.error("[ai/summary]", error.message);
+      return NextResponse.json(
+        {
+          error: "The summary didn't have exactly three valid bullets after a retry. Your data is safe — please try again.",
+          code: "invalid_summary",
+        },
+        { status: 502 },
+      );
+    }
     if (error instanceof AiNotConfiguredError) {
       return NextResponse.json(
         {

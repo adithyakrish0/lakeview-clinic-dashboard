@@ -80,7 +80,7 @@ export function CleaningReportCard({ report }: { report: CleaningReport }) {
             <button
               type="button"
               onClick={() => setShowIssues((open) => !open)}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12px] font-medium hover:bg-muted/50"
+              className="flex min-h-11 w-full select-none items-center justify-between gap-2 px-3 py-2 text-left text-[12px] font-medium transition-colors hover:bg-muted/50 active:bg-muted/70"
               aria-expanded={showIssues}
             >
               <span className="flex items-center gap-2">

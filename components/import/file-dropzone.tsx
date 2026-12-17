@@ -28,6 +28,20 @@ export function FileDropzone({
 
   return (
     <div
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-label="Choose or drop a spreadsheet to import"
+      aria-busy={parsing}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          if (!disabled && !parsing) inputRef.current?.click();
+        }
+      }}
+      onClick={(event) => {
+        if (event.target === inputRef.current) return;
+        if (!disabled && !parsing) inputRef.current?.click();
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         if (!disabled) setDragging(true);
@@ -79,11 +93,15 @@ export function FileDropzone({
         variant="outline"
         size="sm"
         className="mt-4 bg-card"
-        onClick={() => inputRef.current?.click()}
+        onClick={(event) => {
+          event.stopPropagation();
+          inputRef.current?.click();
+        }}
         disabled={disabled || parsing}
+        aria-busy={parsing}
       >
-        <FileUp className="h-4 w-4" />
-        Choose file
+        {parsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+        {parsing ? "Working…" : "Choose file"}
       </Button>
     </div>
   );

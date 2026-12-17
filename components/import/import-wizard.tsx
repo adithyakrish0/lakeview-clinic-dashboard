@@ -5,6 +5,7 @@ import Link from "next/link";
 import Papa from "papaparse";
 import { ArrowRight, CheckCircle2, FileSpreadsheet, Loader2, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
+import { ErrorNotice } from "@/components/ui/error-notice";
 import { CleaningReportCard } from "@/components/import/cleaning-report";
 import { FileDropzone } from "@/components/import/file-dropzone";
 import { PreviewTable, type PreviewData } from "@/components/import/preview-table";
@@ -32,7 +33,7 @@ export function ImportWizard() {
   const [cleaned, setCleaned] = React.useState<CleaningResult | null>(null);
   const [progress, setProgress] = React.useState(0);
   const [importedCount, setImportedCount] = React.useState(0);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<{ message: string; retry: () => void } | null>(null);
   const [batchLabel, setBatchLabel] = React.useState<string>("");
 
   const reset = React.useCallback(() => {
@@ -65,24 +66,25 @@ export function ImportWizard() {
         caught instanceof Error
           ? caught.message
           : "That file couldn't be read. Try re-saving it as CSV or XLSX.";
-      setError(message);
-      toast.error("Import failed", { description: message });
+      setError({ message, retry: () => void processFile(file) });
     } finally {
       setParsing(false);
     }
   }, []);
 
   const loadSample = React.useCallback(() => {
+    if (parsing) return;
     const [headerRow, ...dataRows] = MESSY_SAMPLE_ROWS;
     const csv = Papa.unparse({ fields: headerRow ?? [], data: dataRows });
     const file = new File([csv], "lakeview-sample-messy.csv", { type: "text/csv" });
     void processFile(file);
-  }, [processFile]);
+  }, [parsing, processFile]);
 
   const runImport = React.useCallback(async () => {
-    if (!cleaned) return;
+    if (!cleaned || stage === "importing") return;
     setStage("importing");
     setProgress(0);
+    setError(null);
 
     const total = cleaned.leads.length;
     const chunks: Lead[][] = [];
@@ -105,11 +107,10 @@ export function ImportWizard() {
     } catch (caught) {
       const message =
         caught instanceof Error ? caught.message : "The import stopped before finishing.";
-      setError(message);
+      setError({ message, retry: () => void runImport() });
       setStage("review");
-      toast.error("Import stopped", { description: message });
     }
-  }, [cleaned, importLeads]);
+  }, [cleaned, importLeads, stage]);
 
   if (stage === "done") {
     return (
@@ -144,7 +145,7 @@ export function ImportWizard() {
 
   if (stage === "importing") {
     return (
-      <Card className="mx-auto max-w-xl">
+      <Card className="mx-auto max-w-xl" aria-busy="true">
         <CardContent className="space-y-4 px-6 py-10">
           <div className="flex items-center gap-3">
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -193,17 +194,27 @@ export function ImportWizard() {
               <X className="h-3.5 w-3.5" />
               Discard
             </Button>
-            <Button size="sm" onClick={() => void runImport()} disabled={cleaned.leads.length === 0}>
-              Import {formatNumber(cleaned.leads.length)} leads
+            <Button
+              size="sm"
+              onClick={() => void runImport()}
+              disabled={cleaned.leads.length === 0 || parsing}
+              aria-busy={parsing}
+            >
+              {parsing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              {parsing ? "Working…" : `Import ${formatNumber(cleaned.leads.length)} leads`}
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </div>
         </Card>
 
         {error ? (
-          <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-[12px] text-destructive">
-            {error}
-          </div>
+          <ErrorNotice
+            title="The import did not finish."
+            message={error.message}
+            onRetry={error.retry}
+            busy={parsing}
+            onDismiss={() => setError(null)}
+          />
         ) : null}
 
         <CleaningReportCard report={cleaned.report} />
@@ -246,13 +257,17 @@ export function ImportWizard() {
       <FileDropzone onFile={(file) => void processFile(file)} parsing={parsing} />
 
       {error ? (
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-[12px] text-destructive">
-          {error}
-        </div>
+        <ErrorNotice
+          title="That file could not be read."
+          message={error.message}
+          onRetry={error.retry}
+          busy={parsing}
+          onDismiss={() => setError(null)}
+        />
       ) : null}
 
       {parsing ? (
-        <Card className="space-y-3 p-5">
+        <Card className="space-y-3 p-5" aria-busy="true">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-3 w-full" />
           <Skeleton className="h-3 w-4/5" />
@@ -266,9 +281,20 @@ export function ImportWizard() {
               to see the cleaner work.
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={loadSample} className="shrink-0">
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Try a sample file
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadSample}
+            className="shrink-0"
+            disabled={parsing}
+            aria-busy={parsing}
+          >
+            {parsing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
+            {parsing ? "Working…" : "Try a sample file"}
           </Button>
         </div>
       )}

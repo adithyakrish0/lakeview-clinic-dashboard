@@ -14,6 +14,9 @@ interface LeadsContextValue {
   services: ServiceLine[];
   loading: boolean;
   busy: boolean;
+  loadError: string | null;
+  actionError: string | null;
+  dismissActionError: () => void;
   mode: "demo" | "supabase";
   setFilters: (next: Partial<DashboardFilters>) => void;
   resetFilters: () => void;
@@ -33,14 +36,18 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [filters, setFiltersState] = React.useState<DashboardFilters>(DEFAULT_FILTERS);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
 
   const refresh = React.useCallback(async () => {
+    setLoading(true);
     try {
       const next = await repository.list();
       setLeads(next);
+      setLoadError(null);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Couldn't load the workspace.";
-      toast.error("Workspace unavailable", { description: message });
+      // Keep the current data and show a persistent error with a retry.
+      setLoadError(error instanceof Error ? error.message : "Couldn't load the workspace.");
     } finally {
       setLoading(false);
     }
@@ -55,6 +62,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetFilters = React.useCallback(() => setFiltersState(DEFAULT_FILTERS), []);
+
+  const dismissActionError = React.useCallback(() => setActionError(null), []);
 
   const importLeads = React.useCallback(
     async (incoming: Omit<Lead, "id" | "createdAt">[]) => {
@@ -75,44 +84,51 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     setLeads((current) => current.map((lead) => (lead.id === id ? { ...lead, status } : lead)));
     try {
       await repository.updateStatus(id, status);
+      setActionError(null);
     } catch (error) {
       setLeads(previous);
       const message = error instanceof Error ? error.message : "The status change didn't stick.";
+      setActionError(`Couldn't update status. ${message}`);
       toast.error("Couldn't update status", { description: message });
     }
   }, [leads]);
 
   const loadDemoData = React.useCallback(async () => {
+    if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
       const demo = generateDemoLeads();
       const seeded = await repository.seed(demo);
       setLeads(seeded);
+      setLoadError(null);
       toast.success("Demo data loaded", {
         description: `${seeded.length} patient enquiries across 13 months of history.`,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Demo seeding failed.";
-      toast.error("Couldn't load demo data", { description: message });
+      setActionError(`Couldn't load demo data. ${message}`);
     } finally {
       setBusy(false);
       setLoading(false);
     }
-  }, []);
+  }, [busy]);
 
   const clearWorkspace = React.useCallback(async () => {
+    if (busy) return;
     setBusy(true);
+    setActionError(null);
     try {
       await repository.clear();
       setLeads([]);
       toast.success("Workspace cleared", { description: "All leads have been removed." });
     } catch (error) {
       const message = error instanceof Error ? error.message : "The workspace couldn't be cleared.";
-      toast.error("Couldn't clear workspace", { description: message });
+      setActionError(`Couldn't clear workspace. ${message}`);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [busy]);
 
   const metrics = React.useMemo(() => computeMetrics(leads, filters), [leads, filters]);
   const services = React.useMemo(() => serviceOptions(leads), [leads]);
@@ -125,6 +141,9 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       services,
       loading,
       busy,
+      loadError,
+      actionError,
+      dismissActionError,
       mode: isSupabaseConfigured ? "supabase" : "demo",
       setFilters,
       resetFilters,
@@ -141,6 +160,9 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       services,
       loading,
       busy,
+      loadError,
+      actionError,
+      dismissActionError,
       setFilters,
       resetFilters,
       refresh,

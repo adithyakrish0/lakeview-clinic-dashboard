@@ -32,7 +32,7 @@ export function FilterBar() {
               onClick={() => setFilters({ preset })}
               aria-pressed={filters.preset === preset}
               className={cn(
-                "rounded-[6px] px-2.5 py-1.5 text-[12px] font-medium transition-colors",
+                "inline-flex min-h-11 select-none items-center justify-center rounded-[6px] px-3 text-[12px] font-medium transition-[color,background-color,transform] active:scale-[0.97]",
                 filters.preset === preset
                   ? "bg-card text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",

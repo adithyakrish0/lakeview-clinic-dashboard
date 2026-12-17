@@ -28,7 +28,7 @@ export function StatusSelect({ id, status }: { id: string; status: LeadStatus })
 
   const handleSelect = React.useCallback(
     async (next: LeadStatus) => {
-      if (next === status) return;
+      if (next === status || pending) return;
       setPending(true);
       try {
         await updateStatus(id, next);
@@ -36,14 +36,16 @@ export function StatusSelect({ id, status }: { id: string; status: LeadStatus })
         setPending(false);
       }
     },
-    [id, status, updateStatus],
+    [id, pending, status, updateStatus],
   );
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-        aria-label={`Change status for lead ${id}`}
+        className="inline-flex min-h-11 select-none items-center gap-1.5 rounded-full border border-border/80 bg-card px-3 py-1 text-[11px] font-medium transition-[color,background-color,transform] hover:bg-muted active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:opacity-60"
+        aria-label={pending ? `Working… changing status for lead ${id}` : `Change status for lead ${id}`}
+        aria-busy={pending}
+        disabled={pending}
       >
         {pending ? (
           <Loader2 className="h-2.5 w-2.5 animate-spin text-muted-foreground" />

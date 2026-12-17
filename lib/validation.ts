@@ -106,6 +106,20 @@ export const summaryRequestSchema = z.object({
   summary: aggregateSummarySchema,
 });
 
+/** The AI summary must be exactly three non-empty bullets. */
+export const summaryBulletsSchema = z.object({
+  bullets: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, "Every bullet needs a label.").max(40),
+        body: z.string().trim().min(1, "Every bullet needs text.").max(400),
+      }),
+    )
+    .length(3, "Return exactly three bullets."),
+});
+
+export type SummaryBullets = z.infer<typeof summaryBulletsSchema>;
+
 /** Narrowing helper used by the table's inline editor. */
 export function isLeadStatus(value: string): value is LeadStatus {
   return (LEAD_STATUSES as readonly string[]).includes(value);
