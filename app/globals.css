@@ -169,6 +169,15 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Sonner's close button defaults to 20px; keep it a 44px tap target. */
+  [data-sonner-toaster] [data-close-button] {
+    width: 2.75rem !important;
+    height: 2.75rem !important;
+    display: grid !important;
+    place-items: center;
+    touch-action: manipulation;
+  }
 }
 
 @layer utilities {
